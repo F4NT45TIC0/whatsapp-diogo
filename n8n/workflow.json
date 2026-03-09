@@ -1,0 +1,429 @@
+{
+  "name": "WhatsApp AI Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-webhook",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook - Mensagem Recebida",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "filter-message-type",
+              "leftValue": "={{ $json.body.data.messageType }}",
+              "rightValue": "conversation",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "filter-messages",
+      "name": "Filtrar - Apenas Mensagens de Texto",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "filter-not-from-me",
+              "leftValue": "={{ $json.body.data.key.fromMe }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "filter-not-from-me",
+      "name": "Filtrar - Não é do Bot",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT phone_number FROM escalation_pauses WHERE phone_number = '{{ $json.body.data.key.remoteJid }}' AND paused_at > NOW() - INTERVAL '2 hours'",
+        "options": {}
+      },
+      "id": "check-escalation",
+      "name": "Verificar - Escalação Ativa?",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [860, 300],
+      "credentials": {
+        "postgres": { "id": "POSTGRES_CREDENTIAL_ID", "name": "PostgreSQL" }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "not-paused",
+              "leftValue": "={{ $json.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-not-paused",
+      "name": "Se Não Pausado",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1060, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT role, message FROM conversations WHERE phone_number = '{{ $json.body.data.key.remoteJid }}' ORDER BY created_at DESC LIMIT 20",
+        "options": {}
+      },
+      "id": "get-history",
+      "name": "Buscar Histórico",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1260, 200],
+      "credentials": {
+        "postgres": { "id": "POSTGRES_CREDENTIAL_ID", "name": "PostgreSQL" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO conversations (phone_number, role, message) VALUES ('{{ $json.body.data.key.remoteJid }}', 'user', '{{ $json.body.data.message.conversation }}')",
+        "options": {}
+      },
+      "id": "save-user-message",
+      "name": "Salvar Mensagem do Usuário",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1260, 400],
+      "credentials": {
+        "postgres": { "id": "POSTGRES_CREDENTIAL_ID", "name": "PostgreSQL" }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build the LLM context with knowledge base + history\nconst knowledgeBase = $('Webhook - Mensagem Recebida').first().json;\nconst history = $('Buscar Histórico').all();\nconst userMessage = knowledgeBase.body.data.message.conversation;\nconst phoneNumber = knowledgeBase.body.data.key.remoteJid;\n\n// Format conversation history\nlet historyText = '';\nif (history && history.length > 0) {\n  const reversedHistory = [...history].reverse();\n  historyText = reversedHistory.map(h => {\n    const role = h.json.role === 'user' ? 'Cliente' : 'Assistente';\n    return `${role}: ${h.json.message}`;\n  }).join('\\n');\n}\n\n// Read knowledge base from file (injected via environment or static)\n// In production, this would be loaded from the knowledge_base.json\nconst systemPrompt = $env.SYSTEM_PROMPT || 'Você é o assistente virtual de uma empresa de aluguel de extratoras WAP.';\n\nconst messages = [\n  {\n    role: 'user',\n    parts: [{\n      text: `${systemPrompt}\\n\\n## Histórico da Conversa\\n${historyText || 'Primeira mensagem do cliente.'}\\n\\n## Mensagem Atual do Cliente\\n${userMessage}\\n\\nResponda APENAS no formato JSON especificado no prompt.`\n    }]\n  }\n];\n\nreturn {\n  json: {\n    phoneNumber,\n    userMessage,\n    messages,\n    contents: messages\n  }\n};"
+      },
+      "id": "build-context",
+      "name": "Montar Contexto LLM",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1500, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: $json.contents, generationConfig: { temperature: 0.7, maxOutputTokens: 1024, responseMimeType: 'application/json' } }) }}",
+        "options": { "timeout": 30000 }
+      },
+      "id": "call-gemini",
+      "name": "Chamar Gemini Flash",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1720, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse LLM response\nconst response = $json;\nconst phoneNumber = $('Montar Contexto LLM').first().json.phoneNumber;\n\nlet parsed;\ntry {\n  const text = response.candidates[0].content.parts[0].text;\n  // Remove markdown code block if present\n  const cleaned = text.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n  parsed = JSON.parse(cleaned);\n} catch (e) {\n  parsed = {\n    resposta: response.candidates?.[0]?.content?.parts?.[0]?.text || 'Desculpe, tive um problema ao processar sua mensagem. Pode repetir?',\n    acao: null,\n    video_id: null,\n    dados_agendamento: null\n  };\n}\n\nreturn {\n  json: {\n    phoneNumber,\n    resposta: parsed.resposta,\n    acao: parsed.acao || null,\n    video_id: parsed.video_id || null,\n    dados_agendamento: parsed.dados_agendamento || null\n  }\n};"
+      },
+      "id": "parse-response",
+      "name": "Parsear Resposta LLM",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1940, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO conversations (phone_number, role, message) VALUES ('{{ $json.phoneNumber }}', 'assistant', '{{ $json.resposta }}')",
+        "options": {}
+      },
+      "id": "save-bot-message",
+      "name": "Salvar Resposta do Bot",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [2160, 300],
+      "credentials": {
+        "postgres": { "id": "POSTGRES_CREDENTIAL_ID", "name": "PostgreSQL" }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.EVOLUTION_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.phoneNumber.replace('@s.whatsapp.net', ''), text: $json.resposta }) }}",
+        "options": {}
+      },
+      "id": "send-text-response",
+      "name": "Enviar Resposta - Texto",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2380, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "check-action",
+              "leftValue": "={{ $('Parsear Resposta LLM').first().json.acao }}",
+              "rightValue": "enviar_video",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-send-video",
+      "name": "Se Enviar Vídeo",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2600, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "check-escalation-action",
+              "leftValue": "={{ $('Parsear Resposta LLM').first().json.acao }}",
+              "rightValue": "escalar_humano",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-escalate",
+      "name": "Se Escalar Humano",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2600, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Map video_id to actual video URL\nconst videoId = $('Parsear Resposta LLM').first().json.video_id;\nconst phoneNumber = $('Parsear Resposta LLM').first().json.phoneNumber;\n\n// Video mapping - UPDATE THESE URLs WITH YOUR ACTUAL VIDEO URLS\nconst videoMap = {\n  'uso_extratora': 'URL_DO_VIDEO_USO_EXTRATORA',\n  'montagem_equipamento': 'URL_DO_VIDEO_MONTAGEM',\n  'dicas_limpeza': 'URL_DO_VIDEO_DICAS'\n};\n\nconst videoUrl = videoMap[videoId] || null;\n\nreturn {\n  json: {\n    phoneNumber,\n    videoUrl,\n    videoId\n  }\n};"
+      },
+      "id": "map-video-url",
+      "name": "Mapear URL do Vídeo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2820, 100]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_URL }}/message/sendMedia/{{ $env.EVOLUTION_INSTANCE }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.EVOLUTION_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.phoneNumber.replace('@s.whatsapp.net', ''), mediatype: 'video', media: $json.videoUrl, caption: 'Aqui está o vídeo tutorial! 📹' }) }}",
+        "options": {}
+      },
+      "id": "send-video",
+      "name": "Enviar Vídeo via Evolution",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3040, 100]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO escalation_pauses (phone_number, reason) VALUES ('{{ $('Parsear Resposta LLM').first().json.phoneNumber }}', 'AI escalou para humano') ON CONFLICT (phone_number) DO UPDATE SET paused_at = NOW(), reason = 'AI escalou para humano'",
+        "options": {}
+      },
+      "id": "pause-bot",
+      "name": "Pausar Bot para Contato",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [2820, 500],
+      "credentials": {
+        "postgres": { "id": "POSTGRES_CREDENTIAL_ID", "name": "PostgreSQL" }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_URL }}/message/sendText/{{ $env.EVOLUTION_INSTANCE }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.EVOLUTION_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $env.ATTENDANT_PHONE, text: '🚨 *Atendimento Humano Necessário*\\n\\nCliente: ' + $('Parsear Resposta LLM').first().json.phoneNumber.replace('@s.whatsapp.net', '') + '\\nÚltima mensagem: ' + $('Montar Contexto LLM').first().json.userMessage + '\\n\\n_Bot pausado para este contato por 2 horas._' }) }}",
+        "options": {}
+      },
+      "id": "notify-attendant",
+      "name": "Notificar Atendente",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3040, 500]
+    }
+  ],
+  "connections": {
+    "Webhook - Mensagem Recebida": {
+      "main": [
+        [{ "node": "Filtrar - Apenas Mensagens de Texto", "type": "main", "index": 0 }]
+      ]
+    },
+    "Filtrar - Apenas Mensagens de Texto": {
+      "main": [
+        [{ "node": "Filtrar - Não é do Bot", "type": "main", "index": 0 }]
+      ]
+    },
+    "Filtrar - Não é do Bot": {
+      "main": [
+        [{ "node": "Verificar - Escalação Ativa?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Verificar - Escalação Ativa?": {
+      "main": [
+        [{ "node": "Se Não Pausado", "type": "main", "index": 0 }]
+      ]
+    },
+    "Se Não Pausado": {
+      "main": [
+        [
+          { "node": "Buscar Histórico", "type": "main", "index": 0 },
+          { "node": "Salvar Mensagem do Usuário", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Buscar Histórico": {
+      "main": [
+        [{ "node": "Montar Contexto LLM", "type": "main", "index": 0 }]
+      ]
+    },
+    "Montar Contexto LLM": {
+      "main": [
+        [{ "node": "Chamar Gemini Flash", "type": "main", "index": 0 }]
+      ]
+    },
+    "Chamar Gemini Flash": {
+      "main": [
+        [{ "node": "Parsear Resposta LLM", "type": "main", "index": 0 }]
+      ]
+    },
+    "Parsear Resposta LLM": {
+      "main": [
+        [{ "node": "Salvar Resposta do Bot", "type": "main", "index": 0 }]
+      ]
+    },
+    "Salvar Resposta do Bot": {
+      "main": [
+        [{ "node": "Enviar Resposta - Texto", "type": "main", "index": 0 }]
+      ]
+    },
+    "Enviar Resposta - Texto": {
+      "main": [
+        [
+          { "node": "Se Enviar Vídeo", "type": "main", "index": 0 },
+          { "node": "Se Escalar Humano", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Se Enviar Vídeo": {
+      "main": [
+        [{ "node": "Mapear URL do Vídeo", "type": "main", "index": 0 }]
+      ]
+    },
+    "Mapear URL do Vídeo": {
+      "main": [
+        [{ "node": "Enviar Vídeo via Evolution", "type": "main", "index": 0 }]
+      ]
+    },
+    "Se Escalar Humano": {
+      "main": [
+        [{ "node": "Pausar Bot para Contato", "type": "main", "index": 0 }]
+      ]
+    },
+    "Pausar Bot para Contato": {
+      "main": [
+        [{ "node": "Notificar Atendente", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveDataSuccessExecution": "all"
+  },
+  "staticData": null,
+  "tags": [
+    { "name": "whatsapp" },
+    { "name": "ai-agent" },
+    { "name": "production" }
+  ]
+}

@@ -1,0 +1,163 @@
+{
+  "empresa": {
+    "nome": "[NOME DA SUA EMPRESA]",
+    "descricao": "Aluguel de extratoras e alta pressão WAP + prestação de serviço de limpeza de estofados",
+    "whatsapp_principal": "[SEU NÚMERO]"
+  },
+  "unidades": [
+    {
+      "id": "unidade_1",
+      "nome": "[NOME UNIDADE 1]",
+      "cidade": "[CIDADE 1]",
+      "endereco": "[ENDEREÇO 1]",
+      "telefone": "[TELEFONE 1]",
+      "horario_funcionamento": {
+        "padrao": "09:00 às 18:00",
+        "dias": "Segunda a Domingo + Feriados",
+        "observacao": "Retirada e devolução fora do horário padrão somente mediante disponibilidade - consultar atendente"
+      },
+      "servicos": [
+        "aluguel_extratora",
+        "aluguel_alta_pressao",
+        "limpeza_estofado"
+      ],
+      "tem_alta_pressao": true,
+      "maquinas_disponiveis": {
+        "extratora_wap": "[QUANTIDADE]",
+        "alta_pressao_wap": "[QUANTIDADE]"
+      },
+      "entrega": "Retirada na unidade. Entrega disponível apenas via Uber (custo por conta do cliente)."
+    },
+    {
+      "id": "unidade_2",
+      "nome": "[NOME UNIDADE 2]",
+      "cidade": "[CIDADE 2]",
+      "endereco": "[ENDEREÇO 2]",
+      "telefone": "[TELEFONE 2]",
+      "horario_funcionamento": {
+        "padrao": "09:00 às 18:00",
+        "dias": "Segunda a Domingo + Feriados",
+        "observacao": "Retirada e devolução fora do horário padrão somente mediante disponibilidade - consultar atendente"
+      },
+      "servicos": [
+        "aluguel_extratora",
+        "limpeza_estofado"
+      ],
+      "tem_alta_pressao": false,
+      "maquinas_disponiveis": {
+        "extratora_wap": "[QUANTIDADE]",
+        "alta_pressao_wap": 0
+      },
+      "entrega": "Retirada na unidade. Entrega disponível apenas via Uber (custo por conta do cliente)."
+    },
+    {
+      "id": "unidade_3_leads",
+      "nome": "[NOME UNIDADE 3 - Parceira]",
+      "cidade": "[CIDADE 3]",
+      "tipo": "captacao_leads",
+      "observacao": "Unidade parceira para captação de leads via tráfego pago. Contatos são encaminhados para atendimento.",
+      "telefone_encaminhar": "[TELEFONE PARA ENCAMINHAR]"
+    }
+  ],
+  "pacotes_aluguel_extratora": [
+    {
+      "nome": "Essencial",
+      "preco": 85.00,
+      "moeda": "BRL",
+      "inclui": [
+        "[DESCREVA O QUE INCLUI NO PACOTE ESSENCIAL]"
+      ]
+    },
+    {
+      "nome": "Ouro",
+      "preco": 100.00,
+      "moeda": "BRL",
+      "inclui": [
+        "[DESCREVA O QUE INCLUI NO PACOTE OURO]"
+      ]
+    },
+    {
+      "nome": "Diamante",
+      "preco": 115.00,
+      "moeda": "BRL",
+      "inclui": [
+        "[DESCREVA O QUE INCLUI NO PACOTE DIAMANTE]"
+      ]
+    }
+  ],
+  "servico_limpeza": {
+    "descricao": "Prestação de serviço de limpeza profissional de estofados",
+    "itens": [
+      {
+        "nome": "[ITEM - ex: Sofá 3 lugares]",
+        "preco": "[PREÇO]"
+      }
+    ]
+  },
+  "aluguel_alta_pressao": {
+    "descricao": "Aluguel de lavadora de alta pressão WAP",
+    "preco": "[PREÇO]",
+    "disponivel_em": ["unidade_1"]
+  },
+  "regras_negocio": {
+    "horario_retirada_padrao": "09:00",
+    "horario_devolucao_padrao": "18:00",
+    "horario_flexivel": "Retirada ou devolução fora do horário padrão requer confirmação com atendente humano",
+    "forma_entrega": "Apenas via Uber (custo por conta do cliente)",
+    "dias_funcionamento": "Segunda a Domingo, inclusive feriados",
+    "formas_pagamento": "[PIX, CARTÃO, DINHEIRO - AJUSTE CONFORME SEU NEGÓCIO]",
+    "dados_para_agendamento": [
+      "Nome completo",
+      "Endereço (se entrega via Uber)",
+      "Data desejada",
+      "Pacote escolhido",
+      "Unidade de preferência"
+    ]
+  },
+  "videos_tutoriais": [
+    {
+      "id": "uso_extratora",
+      "titulo": "Como usar a Extratora WAP",
+      "descricao": "Tutorial completo de uso da extratora para iniciantes",
+      "url": "[URL_OU_CAMINHO_DO_VIDEO]"
+    },
+    {
+      "id": "montagem_equipamento",
+      "titulo": "Montagem e preparação do equipamento",
+      "descricao": "Como montar e preparar a extratora antes do uso",
+      "url": "[URL_OU_CAMINHO_DO_VIDEO]"
+    },
+    {
+      "id": "dicas_limpeza",
+      "titulo": "Dicas de limpeza profissional",
+      "descricao": "Dicas para obter o melhor resultado na limpeza",
+      "url": "[URL_OU_CAMINHO_DO_VIDEO]"
+    }
+  ],
+  "escalacao_humana": {
+    "gatilhos_automaticos": [
+      "Cliente solicita falar com humano/atendente",
+      "Retirada ou devolução fora do horário padrão (09h-18h)",
+      "Dúvida que a IA não consegue responder após 2 tentativas",
+      "Problemas técnicos complexos com o equipamento",
+      "Reclamação formal do cliente",
+      "Negociação de preço ou condições especiais"
+    ],
+    "mensagem_ao_cliente": "Vou te conectar com um dos nossos atendentes para te ajudar melhor! Ele vai te chamar em instantes 😊",
+    "numero_atendente": "[NÚMERO DO ATENDENTE]"
+  },
+  "faq": [
+    {
+      "pergunta": "Preciso de experiência para usar a extratora?",
+      "resposta": "Não! A extratora é super fácil de usar. Enviamos um vídeo tutorial completo que ensina tudo passo a passo. Qualquer pessoa consegue usar."
+    },
+    {
+      "pergunta": "Como funciona a entrega?",
+      "resposta": "A retirada é feita na nossa unidade. Se preferir, podemos enviar via Uber, com o custo do transporte por conta do cliente."
+    },
+    {
+      "pergunta": "Qual a diferença entre os pacotes?",
+      "resposta": "[DESCREVA AS DIFERENÇAS ENTRE ESSENCIAL, OURO E DIAMANTE]"
+    }
+  ]
+}
